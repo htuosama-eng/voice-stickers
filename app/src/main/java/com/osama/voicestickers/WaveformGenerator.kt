@@ -240,6 +240,54 @@ object WaveformGenerator {
         }
     }
 
+
+    /** يستخرج لقطة من فيديو عند وقت معين ويقصّها مربع 512×512 للملصق. */
+    fun videoFrameToSticker(ctx: Context, uri: Uri, timeUs: Long): Bitmap? {
+        val mmr = android.media.MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(ctx, uri)
+            val frame = mmr.getFrameAtTime(
+                timeUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            ) ?: return null
+            val side = minOf(frame.width, frame.height)
+            val x = (frame.width - side) / 2
+            val y = (frame.height - side) / 2
+            val square = Bitmap.createBitmap(frame, x, y, side, side)
+            if (square.width != STICKER_SIZE) {
+                Bitmap.createScaledBitmap(square, STICKER_SIZE, STICKER_SIZE, true)
+            } else {
+                square
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                mmr.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** يحفظ WebP مع خفض الجودة تدريجياً حتى يبقى تحت حد واتساب (100KB للملصق). */
+    fun saveWebpUnderSize(bmp: Bitmap, file: File, maxBytes: Long = 100_000): Boolean {
+        for (q in intArrayOf(85, 75, 65, 55, 45, 35, 25)) {
+            try {
+                FileOutputStream(file).use { out ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        bmp.compress(Bitmap.CompressFormat.WEBP, q, out)
+                    }
+                }
+            } catch (_: Exception) {
+                return false
+            }
+            if (file.exists() && file.length() in 1..maxBytes) return true
+        }
+        return file.exists() && file.length() in 1..maxBytes
+    }
+
     fun formatDuration(ms: Long): String {
         val totalSec = (ms / 1000).toInt()
         return "${totalSec / 60}:${String.format("%02d", totalSec % 60)}"

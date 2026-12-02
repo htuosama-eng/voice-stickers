@@ -34,9 +34,9 @@ object StickerStore {
                     VoiceSticker(
                         o.getString("id"),
                         o.getString("name"),
-                        o.getString("audio"),
+                        o.optString("audio", ""),
                         o.getString("webp"),
-                        o.getLong("dur"),
+                        o.optLong("dur", 0L),
                         o.getLong("ts")
                     )
                 )

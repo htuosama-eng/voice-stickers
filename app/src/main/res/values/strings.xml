@@ -29,4 +29,12 @@
     <string name="share_audio">↗ مشاركة الصوت</string>
     <string name="share_title">مشاركة التسجيل الصوتي</string>
     <string name="max_seconds">أقصى مدة للتسجيل 60 ثانية</string>
+    <string name="video_title">📹 تحويل فيديو إلى ملصق</string>
+    <string name="video_hint">اختر فيديو والتقط اللقطة التي تريدها كملصق — حرّك الشريط لاختيار الثانية المناسبة</string>
+    <string name="pick_video">📹 اختيار فيديو</string>
+    <string name="video_frame_label">اللقطة عند:</string>
+    <string name="video_name_hint">اسم الملصق من الفيديو</string>
+    <string name="save_video_sticker">💾 حفظ اللقطة كملصق</string>
+    <string name="video_label">📹 فيديو • اللقطة</string>
+    <string name="video_failed">تعذّر قراءة الفيديو — جرّب فيديو آخر</string>
 </resources>

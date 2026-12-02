@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +51,15 @@ class MainActivity : AppCompatActivity() {
     private var pendingAudioFile: File? = null
     private var pendingDurationMs: Long = 0L
 
+    // الفيديو الجاهز لتحويل لقطة منه إلى ملصق
+    private var pendingVideoUri: Uri? = null
+    private var pendingVideoDurationMs: Long = 0L
+    private lateinit var ivVideoPreview: ImageView
+    private lateinit var sbVideoTime: SeekBar
+    private lateinit var tvVideoTime: TextView
+    private lateinit var etVideoName: EditText
+    private lateinit var btnSaveVideo: Button
+
     private val timerRunnable = object : Runnable {
         override fun run() {
             if (!isRecording) return
@@ -76,6 +86,12 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) onAudioPicked(uri)
     }
 
+    private val pickVideoLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) onVideoPicked(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -97,6 +113,24 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnPickAudio).setOnClickListener {
             pickAudioLauncher.launch("audio/*")
         }
+        ivVideoPreview = findViewById(R.id.ivVideoPreview)
+        sbVideoTime = findViewById(R.id.sbVideoTime)
+        tvVideoTime = findViewById(R.id.tvVideoTime)
+        etVideoName = findViewById(R.id.etVideoName)
+        btnSaveVideo = findViewById(R.id.btnSaveVideo)
+        findViewById<Button>(R.id.btnPickVideo).setOnClickListener {
+            pickVideoLauncher.launch("video/*")
+        }
+        btnSaveVideo.setOnClickListener { saveVideoFrameAsSticker() }
+        sbVideoTime.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) updateVideoTimeLabel(progress)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                updateVideoPreview((seekBar?.progress ?: 0) * 1000L)
+            }
+        })
         findViewById<Button>(R.id.btnAddToWhatsapp).setOnClickListener { addPackToWhatsapp() }
         refreshList()
     }
@@ -249,6 +283,74 @@ class MainActivity : AppCompatActivity() {
         toast(getString(R.string.saved))
     }
 
+    private fun onVideoPicked(uri: Uri) {
+        val duration = getDurationMs(uri)
+        if (duration <= 0) {
+            toast(getString(R.string.video_failed))
+            return
+        }
+        pendingVideoUri = uri
+        pendingVideoDurationMs = duration
+        val seconds = (duration / 1000).toInt().coerceAtLeast(1)
+        sbVideoTime.max = seconds
+        sbVideoTime.progress = 0
+        ivVideoPreview.visibility = View.VISIBLE
+        sbVideoTime.visibility = View.VISIBLE
+        tvVideoTime.visibility = View.VISIBLE
+        etVideoName.visibility = View.VISIBLE
+        btnSaveVideo.visibility = View.VISIBLE
+        updateVideoTimeLabel(0)
+        updateVideoPreview(0L)
+    }
+
+    private fun updateVideoTimeLabel(seconds: Int) {
+        tvVideoTime.text = getString(R.string.video_frame_label) + " " +
+            WaveformGenerator.formatDuration(seconds * 1000L)
+    }
+
+    private fun updateVideoPreview(timeMs: Long) {
+        val uri = pendingVideoUri ?: return
+        val bmp = WaveformGenerator.videoFrameToSticker(this, uri, timeMs * 1000L)
+        if (bmp != null) ivVideoPreview.setImageBitmap(bmp)
+    }
+
+    private fun saveVideoFrameAsSticker() {
+        val uri = pendingVideoUri ?: run {
+            toast(getString(R.string.video_failed))
+            return
+        }
+        val name = etVideoName.text.toString().trim()
+        if (name.isEmpty()) {
+            toast(getString(R.string.need_name))
+            return
+        }
+        if (StickerStore.load(this).size >= StickerStore.MAX_STICKERS) {
+            toast(getString(R.string.pack_full))
+            return
+        }
+        val frameTimeMs = sbVideoTime.progress * 1000L
+        val stickerBmp = WaveformGenerator.videoFrameToSticker(this, uri, frameTimeMs * 1000L)
+        if (stickerBmp == null) {
+            toast(getString(R.string.video_failed))
+            return
+        }
+        val id = System.currentTimeMillis().toString()
+        val webpName = "sticker_$id.webp"
+        val webpFile = File(StickerStore.stickersDir(this), webpName)
+        if (!WaveformGenerator.saveWebpUnderSize(stickerBmp, webpFile)) {
+            toast(getString(R.string.video_failed))
+            return
+        }
+        StickerStore.add(
+            this,
+            StickerStore.VoiceSticker(id, name, "", webpName, frameTimeMs, System.currentTimeMillis())
+        )
+        etVideoName.text.clear()
+        ensureTrayIcon()
+        refreshList()
+        toast(getString(R.string.saved))
+    }
+
     private fun addPackToWhatsapp() {
         val count = StickerStore.load(this).size
         if (count < StickerStore.MIN_STICKERS) {
@@ -279,11 +381,21 @@ class MainActivity : AppCompatActivity() {
             val webp = File(StickerStore.stickersDir(this), entry.webpFile)
             if (webp.exists()) thumb.setImageURI(Uri.fromFile(webp))
             row.findViewById<TextView>(R.id.tvRowName).text = entry.name
-            row.findViewById<TextView>(R.id.tvRowDuration).text =
-                WaveformGenerator.formatDuration(entry.durationMs)
-            val audioUri = Uri.fromFile(File(StickerStore.recordingsDir(this), entry.audioFile))
-            row.findViewById<Button>(R.id.btnRowPlay).setOnClickListener { playAudio(audioUri) }
-            row.findViewById<Button>(R.id.btnRowShare).setOnClickListener { shareAudio(entry) }
+            val btnPlay = row.findViewById<Button>(R.id.btnRowPlay)
+            val btnShare = row.findViewById<Button>(R.id.btnRowShare)
+            if (entry.audioFile.isEmpty()) {
+                row.findViewById<TextView>(R.id.tvRowDuration).text =
+                    getString(R.string.video_label) + " " +
+                        WaveformGenerator.formatDuration(entry.durationMs)
+                btnPlay.visibility = View.GONE
+                btnShare.visibility = View.GONE
+            } else {
+                row.findViewById<TextView>(R.id.tvRowDuration).text =
+                    WaveformGenerator.formatDuration(entry.durationMs)
+                val audioUri = Uri.fromFile(File(StickerStore.recordingsDir(this), entry.audioFile))
+                btnPlay.setOnClickListener { playAudio(audioUri) }
+                btnShare.setOnClickListener { shareAudio(entry) }
+            }
             row.findViewById<Button>(R.id.btnRowDelete).setOnClickListener {
                 stopPlayback()
                 StickerStore.delete(this, entry)
