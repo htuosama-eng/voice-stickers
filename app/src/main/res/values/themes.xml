@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- فاتح دائماً: لا يتبع الوضع الداكن للهاتف. -->
+    <style name="Theme.VoiceStickers" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#7C4DFF</item>
+        <item name="colorPrimaryDark">#5E35B1</item>
+        <item name="android:windowBackground">#F7F3FF</item>
+        <item name="android:colorBackground">#F7F3FF</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

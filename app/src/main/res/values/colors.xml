@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple">#7C4DFF</color>
+    <color name="purple_dark">#5E35B1</color>
+    <color name="pink">#FF4081</color>
+    <color name="blue">#448AFF</color>
+    <color name="ink">#111111</color>
+    <color name="muted">#546E7A</color>
+    <color name="bg">#F7F3FF</color>
+    <color name="icon_background">#7C4DFF</color>
+    <color name="green_whatsapp">#25D366</color>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ملصقات صوتية</string>
+    <string name="subtitle">سجّل صوتك وحوّله لملصق واتساب</string>
+    <string name="note">الملصق صورة للموجة الصوتية — الصوت نفسه لا يعمل عند الضغط على الملصق داخل واتساب، لكنه محفوظ في التطبيق وتقدر تشغّله وتشاركه كرسالة صوتية.</string>
+    <string name="sticker_name_label">اسم الملصق</string>
+    <string name="sticker_name_hint">مثال: ضحكتي، صباح الخير…</string>
+    <string name="record">🎙️ تسجيل</string>
+    <string name="stop">⏹ إيقاف</string>
+    <string name="recording">جارٍ التسجيل…</string>
+    <string name="save_sticker">💾 حفظ كملصق</string>
+    <string name="preview">▶ تشغيل المعاينة</string>
+    <string name="pick_audio">📁 اختيار ملف صوتي</string>
+    <string name="add_to_whatsapp">💬 أضف الحزمة إلى واتساب</string>
+    <string name="my_stickers">🎙️ ملصقاتي</string>
+    <string name="no_stickers">لا توجد ملصقات بعد — سجّل صوتك الأول واحفظه كملصق</string>
+    <string name="need_three">أضف 3 ملصقات على الأقل لتتمكن من إضافة الحزمة إلى واتساب</string>
+    <string name="pack_full">وصلت الحزمة إلى 30 ملصقاً — احذف ملصقاً قبل إضافة جديد</string>
+    <string name="saved">تم حفظ الملصق ✓</string>
+    <string name="deleted">تم الحذف</string>
+    <string name="need_name">اكتب اسماً للملصق أولاً</string>
+    <string name="need_audio">سجّل صوتاً أو اختر ملفاً صوتياً أولاً</string>
+    <string name="need_mic">التطبيق يحتاج إذن الميكروفون للتسجيل</string>
+    <string name="record_failed">تعذّر بدء التسجيل — جرّب مجدداً</string>
+    <string name="no_whatsapp">واتساب غير مثبت أو لا يدعم إضافة الملصقات</string>
+    <string name="copied">تم النسخ ✓</string>
+    <string name="play">▶</string>
+    <string name="delete">🗑</string>
+    <string name="share_audio">↗ مشاركة الصوت</string>
+    <string name="share_title">مشاركة التسجيل الصوتي</string>
+    <string name="max_seconds">أقصى مدة للتسجيل 60 ثانية</string>
+</resources>
