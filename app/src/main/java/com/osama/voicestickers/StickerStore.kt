@@ -75,7 +75,22 @@ object StickerStore {
         val items = load(ctx)
         items.removeAll { it.id == entry.id }
         save(ctx, items)
-        File(recordingsDir(ctx), entry.audioFile).delete()
+        if (entry.audioFile.isNotEmpty()) File(recordingsDir(ctx), entry.audioFile).delete()
         File(stickersDir(ctx), entry.webpFile).delete()
+    }
+
+    /** ملصقات حزمة واحدة: الثابتة (animated=false) أو المتحركة (animated=true). */
+    fun packStickers(ctx: Context, animated: Boolean): List<VoiceSticker> =
+        load(ctx).filter { it.isAnimated == animated }
+
+    fun count(ctx: Context, animated: Boolean): Int = packStickers(ctx, animated).size
+
+    /**
+     * رقم نسخة صور الحزمة. واتساب يخزّن الصور مؤقتاً ولا يحدّثها إلا إذا تغيّر هذا الرقم،
+     * لذلك يتغيّر تلقائياً كلما أُضيف ملصق أو حُذف.
+     */
+    fun packVersion(ctx: Context, animated: Boolean): String {
+        val key = packStickers(ctx, animated).joinToString("|") { it.id + ":" + it.webpFile }
+        return Integer.toHexString(key.hashCode())
     }
 }

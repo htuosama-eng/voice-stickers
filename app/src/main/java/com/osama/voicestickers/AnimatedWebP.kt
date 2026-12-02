@@ -20,59 +20,66 @@ object AnimatedWebP {
     const val CLIP_MS = 3000L
     const val STICKER_SIZE = 512
 
-    /** يحوّل مقطعاً (3 ثوانٍ من وقت البدء) إلى ملصق متحرك، أو null إن تعذّر. */
-    fun fromVideo(ctx: Context, uri: Uri, startMs: Long): ByteArray? {
-        for ((fps, quality) in arrayOf(8 to 55, 8 to 45, 8 to 35, 6 to 30)) {
-            val bytes = build(ctx, uri, startMs, CLIP_MS, fps, quality) ?: continue
-            if (bytes.size <= MAX_ANIMATED_BYTES) return bytes
+    /**
+     * يحوّل مقطعاً (حتى 3 ثوانٍ من وقت البدء) إلى ملصق متحرك، أو null إن تعذّر.
+     * تُلتقط اللقطات مرة واحدة لكل معدّل إطارات ثم يُعاد ترميزها بجودات أقل
+     * حتى يدخل الحجم تحت حد واتساب (500KB).
+     */
+    fun fromVideo(
+        ctx: Context, uri: Uri, startMs: Long, videoDurationMs: Long, fit: Boolean = false
+    ): ByteArray? {
+        val clipMs = minOf(CLIP_MS, (videoDurationMs - startMs).coerceAtLeast(500L))
+        for ((fps, qualities) in arrayOf(
+            8 to intArrayOf(55, 45, 35),
+            6 to intArrayOf(35, 25)
+        )) {
+            val frames = captureFrames(ctx, uri, startMs, clipMs, fps, fit)
+            if (frames.isEmpty()) return null
+            val frameDurationMs = 1000 / fps
+            for (q in qualities) {
+                val bytes = encode(frames, q, frameDurationMs) ?: continue
+                if (bytes.size <= MAX_ANIMATED_BYTES) return bytes
+            }
         }
         return null
     }
 
-    private fun build(
-        ctx: Context, uri: Uri, startMs: Long, durationMs: Long, fps: Int, quality: Int
-    ): ByteArray? {
+    private fun captureFrames(
+        ctx: Context, uri: Uri, startMs: Long, durationMs: Long, fps: Int, fit: Boolean
+    ): List<Bitmap> {
         val frameCount = (durationMs * fps / 1000).toInt().coerceAtLeast(1)
         val frameDurationMs = 1000 / fps
-        val vp8Frames = ArrayList<ByteArray>()
+        val out = ArrayList<Bitmap>()
         val mmr = MediaMetadataRetriever()
         try {
             mmr.setDataSource(ctx, uri)
             for (i in 0 until frameCount) {
                 val tMs = startMs + i * frameDurationMs
-                val option = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    MediaMetadataRetriever.OPTION_CLOSEST
-                } else {
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                }
-                val frame = mmr.getFrameAtTime(tMs * 1000, option) ?: continue
-                val square = centerCropSquare(frame, STICKER_SIZE)
-                val webp = bitmapToWebpBytes(square, quality) ?: continue
-                val vp8 = extractVp8Chunk(webp) ?: continue
-                vp8Frames.add(vp8)
+                val frame = mmr.getFrameAtTime(
+                    tMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST
+                ) ?: continue
+                out.add(WaveformGenerator.frameToSticker(frame, fit))
             }
         } catch (_: Exception) {
-            return null
+            return emptyList()
         } finally {
             try {
                 mmr.release()
             } catch (_: Exception) {
             }
         }
-        if (vp8Frames.isEmpty()) return null
-        return muxAnimatedWebp(vp8Frames, STICKER_SIZE, STICKER_SIZE, frameDurationMs)
+        return out
     }
 
-    private fun centerCropSquare(frame: Bitmap, size: Int): Bitmap {
-        val side = minOf(frame.width, frame.height)
-        val x = (frame.width - side) / 2
-        val y = (frame.height - side) / 2
-        val square = Bitmap.createBitmap(frame, x, y, side, side)
-        return if (square.width != size) {
-            Bitmap.createScaledBitmap(square, size, size, true)
-        } else {
-            square
+    private fun encode(frames: List<Bitmap>, quality: Int, frameDurationMs: Int): ByteArray? {
+        val data = ArrayList<FrameData>()
+        for (bmp in frames) {
+            val webp = bitmapToWebpBytes(bmp, quality) ?: continue
+            val fd = extractFrameData(webp) ?: continue
+            data.add(fd)
         }
+        if (data.isEmpty()) return null
+        return muxAnimatedWebp(data, STICKER_SIZE, STICKER_SIZE, frameDurationMs)
     }
 
     private fun bitmapToWebpBytes(bmp: Bitmap, quality: Int): ByteArray? {
@@ -90,62 +97,80 @@ object AnimatedWebP {
         }
     }
 
-    /** يستخرج بيانات VP8 من ملف WebP أحادي اللقطة الذي ينتجه أندرويد. */
-    private fun extractVp8Chunk(webp: ByteArray): ByteArray? {
+    /** بيانات لقطة واحدة: مقطع ALPH (إن وُجد، للشفافية) + مقطع VP8 كما هما. */
+    private class FrameData(val payload: ByteArray, val hasAlpha: Boolean)
+
+    /** يستخرج مقطعي ALPH و VP8 من ملف WebP أحادي اللقطة الذي ينتجه أندرويد. */
+    private fun extractFrameData(webp: ByteArray): FrameData? {
         if (webp.size < 20) return null
-        if (String(webp, 0, 4) != "RIFF" || String(webp, 8, 4) != "WEBP") return null
+        if (String(webp, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+            String(webp, 8, 4, Charsets.US_ASCII) != "WEBP"
+        ) return null
+        val out = ByteArrayOutputStream()
+        var hasVp8 = false
+        var hasAlpha = false
         var off = 12
         while (off + 8 <= webp.size) {
-            val tag = String(webp, off, 4)
+            val tag = String(webp, off, 4, Charsets.US_ASCII)
             val size = le32(webp, off + 4)
             val dataStart = off + 8
-            if (dataStart + size > webp.size) return null
-            if (tag == "VP8 ") return webp.copyOfRange(dataStart, dataStart + size)
+            if (size < 0 || dataStart + size > webp.size) return null
+            if (tag == "ALPH" || tag == "VP8 ") {
+                out.write(tag.toByteArray(Charsets.US_ASCII))
+                writeLe32(out, size)
+                out.write(webp, dataStart, size)
+                if (size % 2 == 1) out.write(0)
+                if (tag == "ALPH") hasAlpha = true else hasVp8 = true
+            }
             off = dataStart + size + (size % 2)
         }
-        return null
+        return if (hasVp8) FrameData(out.toByteArray(), hasAlpha) else null
     }
 
-    /** يجمّع لقطات VP8 في حاوية WebP متحركة: VP8X + ANIM + ANMF لكل لقطة. */
+    /** يجمّع اللقطات في حاوية WebP متحركة: VP8X + ANIM + ANMF لكل لقطة. */
     private fun muxAnimatedWebp(
-        frames: List<ByteArray>, width: Int, height: Int, frameDurationMs: Int
+        frames: List<FrameData>, width: Int, height: Int, frameDurationMs: Int
     ): ByteArray {
+        val anyAlpha = frames.any { it.hasAlpha }
         val body = ByteArrayOutputStream()
-        // VP8X: علم الحركة 0x02 + أبعاد اللوحة
-        body.write("VP8X".toByteArray())
+        // VP8X: علم الحركة 0x02 (+ علم الشفافية 0x10 عند الحاجة) + أبعاد اللوحة
+        body.write("VP8X".toByteArray(Charsets.US_ASCII))
         writeLe32(body, 10)
-        body.write(0x02) // animation flag
+        body.write(if (anyAlpha) 0x12 else 0x02)
         body.write(byteArrayOf(0, 0, 0)) // reserved
         writeLe24(body, width - 1)
         writeLe24(body, height - 1)
-        // ANIM: لون خلفية أبيض + تكرار لا نهائي (0)
-        body.write("ANIM".toByteArray())
+        // ANIM: خلفية شفافة + تكرار لا نهائي (0)
+        body.write("ANIM".toByteArray(Charsets.US_ASCII))
         writeLe32(body, 6)
-        body.write(byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+        body.write(byteArrayOf(0, 0, 0, 0))
         writeLe16(body, 0)
-        // ANMF لكل لقطة
-        for (vp8 in frames) {
-            val frameChunkSize = 8 + vp8.size + (vp8.size % 2)
-            val anmfSize = 16 + frameChunkSize
-            body.write("ANMF".toByteArray())
-            writeLe32(body, anmfSize)
-            writeLe24(body, 0) // frame x
-            writeLe24(body, 0) // frame y
-            writeLe24(body, width - 1)
-            writeLe24(body, height - 1)
-            writeLe24(body, frameDurationMs)
-            body.write(0x00) // flags: مزج عادي بدون مسح
-            body.write("VP8 ".toByteArray())
-            writeLe32(body, vp8.size)
-            body.write(vp8)
-            if (vp8.size % 2 == 1) body.write(0)
+        // ANMF لكل لقطة (مع مسح المنطقة بعد كل لقطة إذا فيه شفافية)
+        val flags = if (anyAlpha) 0x01 else 0x00
+        for (f in frames) {
+            writeSizedChunk(body, f, width, height, frameDurationMs, flags)
         }
         val out = ByteArrayOutputStream()
-        out.write("RIFF".toByteArray())
+        out.write("RIFF".toByteArray(Charsets.US_ASCII))
         writeLe32(out, body.size() + 4)
-        out.write("WEBP".toByteArray())
+        out.write("WEBP".toByteArray(Charsets.US_ASCII))
         out.write(body.toByteArray())
         return out.toByteArray()
+    }
+
+    private fun writeSizedChunk(
+        body: ByteArrayOutputStream, f: FrameData,
+        width: Int, height: Int, frameDurationMs: Int, flags: Int
+    ) {
+        body.write("ANMF".toByteArray(Charsets.US_ASCII))
+        writeLe32(body, 16 + f.payload.size)
+        writeLe24(body, 0) // frame x
+        writeLe24(body, 0) // frame y
+        writeLe24(body, width - 1)
+        writeLe24(body, height - 1)
+        writeLe24(body, frameDurationMs)
+        body.write(flags)
+        body.write(f.payload)
     }
 
     private fun le32(b: ByteArray, off: Int): Int {

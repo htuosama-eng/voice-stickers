@@ -241,28 +241,77 @@ object WaveformGenerator {
     }
 
 
-    /** يستخرج لقطة من فيديو عند وقت معين ويقصّها مربع 512×512 للملصق. */
-    fun videoFrameToSticker(ctx: Context, uri: Uri, timeUs: Long): Bitmap? {
+    /**
+     * يستخرج لقطة من فيديو عند وقت معين (بالمايكروثانية) ويحوّلها لملصق 512×512.
+     * exact=true: أقرب لقطة فعلية للوقت المطلوب (دقيق، أبطأ)؛
+     * exact=false: أقرب لقطة مفتاحية (سريع، يصلح للمعاينة أثناء سحب الشريط).
+     * fit=true: المشهد كاملاً بدون قص وخلفية شفافة؛ false: قص من المنتصف.
+     */
+    fun videoFrameToSticker(
+        ctx: Context, uri: Uri, timeUs: Long, fit: Boolean = false, exact: Boolean = true
+    ): Bitmap? {
         val mmr = android.media.MediaMetadataRetriever()
         return try {
             mmr.setDataSource(ctx, uri)
-            val frame = mmr.getFrameAtTime(
-                timeUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-            ) ?: return null
-            val side = minOf(frame.width, frame.height)
-            val x = (frame.width - side) / 2
-            val y = (frame.height - side) / 2
-            val square = Bitmap.createBitmap(frame, x, y, side, side)
-            if (square.width != STICKER_SIZE) {
-                Bitmap.createScaledBitmap(square, STICKER_SIZE, STICKER_SIZE, true)
-            } else {
-                square
-            }
+            val option = if (exact) android.media.MediaMetadataRetriever.OPTION_CLOSEST
+            else android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            val frame = mmr.getFrameAtTime(timeUs.coerceAtLeast(0L), option) ?: return null
+            frameToSticker(frame, fit)
         } catch (_: Exception) {
             null
         } finally {
             try {
                 mmr.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** يحوّل أي لقطة إلى لوحة مربعة 512×512 (قص من المنتصف أو احتواء كامل). */
+    fun frameToSticker(frame: Bitmap, fit: Boolean): Bitmap {
+        if (!fit) {
+            val side = minOf(frame.width, frame.height)
+            val x = (frame.width - side) / 2
+            val y = (frame.height - side) / 2
+            val square = Bitmap.createBitmap(frame, x, y, side, side)
+            return if (square.width != STICKER_SIZE) {
+                Bitmap.createScaledBitmap(square, STICKER_SIZE, STICKER_SIZE, true)
+            } else {
+                square
+            }
+        }
+        val out = Bitmap.createBitmap(STICKER_SIZE, STICKER_SIZE, Bitmap.Config.ARGB_8888)
+        val scale = STICKER_SIZE.toFloat() / maxOf(frame.width, frame.height)
+        val w = (frame.width * scale).toInt().coerceAtLeast(1)
+        val h = (frame.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(frame, w, h, true)
+        Canvas(out).drawBitmap(
+            scaled, (STICKER_SIZE - w) / 2f, (STICKER_SIZE - h) / 2f, null
+        )
+        return out
+    }
+
+    /** معدّل إطارات الفيديو (إطار/ثانية) لأزرار التنقل إطاراً بإطار؛ 30 إن لم يُعرف. */
+    fun videoFrameRate(ctx: Context, uri: Uri): Int {
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(ctx, uri, null)
+            var fps = 30
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                if ((f.getString(MediaFormat.KEY_MIME) ?: "").startsWith("video/")) {
+                    if (f.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                        fps = f.getInteger(MediaFormat.KEY_FRAME_RATE)
+                    }
+                    break
+                }
+            }
+            fps.coerceIn(5, 120)
+        } catch (_: Exception) {
+            30
+        } finally {
+            try {
+                ex.release()
             } catch (_: Exception) {
             }
         }
@@ -286,6 +335,13 @@ object WaveformGenerator {
             if (file.exists() && file.length() in 1..maxBytes) return true
         }
         return file.exists() && file.length() in 1..maxBytes
+    }
+
+    /** يعرض الوقت بدقة الملّي ثانية، مثل 0:03.250 */
+    fun formatPrecise(ms: Long): String {
+        val t = ms.coerceAtLeast(0L)
+        val totalSec = (t / 1000).toInt()
+        return "${totalSec / 60}:${String.format("%02d", totalSec % 60)}.${String.format("%03d", t % 1000)}"
     }
 
     fun formatDuration(ms: Long): String {
