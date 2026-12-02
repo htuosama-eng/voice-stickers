@@ -28,18 +28,20 @@ class StickerContentProvider : ContentProvider() {
         const val ANIM_PACK_ID = "voice_stickers_animated"
         const val ANIM_PACK_NAME = "ملصقات صوتية متحركة"
         const val PUBLISHER = "Osama"
-        const val TRAY_ICON_FILE = "tray_icon.webp"
+        const val TRAY_ICON_FILE = "tray_icon.png"
 
         private const val CODE_METADATA = 1
         private const val CODE_METADATA_SINGLE = 2
         private const val CODE_STICKERS = 3
         private const val CODE_STICKERS_ASSET = 4
+        private const val CODE_STICKER_PACKS = 5
 
         private val MATCHER = UriMatcher(UriMatcher.NO_MATCH).apply {
             addURI(AUTHORITY, "metadata", CODE_METADATA)
             addURI(AUTHORITY, "metadata/*", CODE_METADATA_SINGLE)
             addURI(AUTHORITY, "stickers/*", CODE_STICKERS)
             addURI(AUTHORITY, "stickers_asset/*/*", CODE_STICKERS_ASSET)
+            addURI(AUTHORITY, "sticker_packs", CODE_STICKER_PACKS)
         }
     }
 
@@ -54,7 +56,7 @@ class StickerContentProvider : ContentProvider() {
     ): Cursor? {
         val ctx = context ?: return null
         return when (MATCHER.match(uri)) {
-            CODE_METADATA -> metadataCursor(ctx, null)
+            CODE_METADATA, CODE_STICKER_PACKS -> metadataCursor(ctx, null)
             CODE_METADATA_SINGLE -> metadataCursor(ctx, uri.lastPathSegment)
             CODE_STICKERS -> stickersCursor(ctx, uri.lastPathSegment ?: PACK_ID)
             else -> throw IllegalArgumentException("Unknown URI: $uri")
@@ -113,13 +115,17 @@ class StickerContentProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String? {
         return when (MATCHER.match(uri)) {
-            CODE_METADATA ->
+            CODE_METADATA, CODE_STICKER_PACKS ->
                 "vnd.android.cursor.dir/vnd.$AUTHORITY.metadata"
             CODE_METADATA_SINGLE ->
                 "vnd.android.cursor.item/vnd.$AUTHORITY.metadata"
             CODE_STICKERS ->
                 "vnd.android.cursor.dir/vnd.$AUTHORITY.stickers"
-            CODE_STICKERS_ASSET -> "image/webp"
+            CODE_STICKERS_ASSET -> if (uri.lastPathSegment?.endsWith(".png") == true) {
+                "image/png"
+            } else {
+                "image/webp"
+            }
             else -> throw IllegalArgumentException("Unknown URI: $uri")
         }
     }

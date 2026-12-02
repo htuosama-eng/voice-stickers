@@ -603,7 +603,9 @@ class MainActivity : AppCompatActivity() {
     private fun ensureTrayIcon() {
         val tray = File(StickerStore.stickersDir(this), StickerContentProvider.TRAY_ICON_FILE)
         if (!tray.exists()) {
-            WaveformGenerator.saveWebp(WaveformGenerator.drawTrayIcon(), tray, 90)
+            // أيقونة قديمة بصيغة WebP من إصدار سابق — تُحذف حتى لا تبقى نسختان
+            File(StickerStore.stickersDir(this), "tray_icon.webp").delete()
+            WaveformGenerator.savePng(WaveformGenerator.drawTrayIcon(), tray)
         }
     }
 

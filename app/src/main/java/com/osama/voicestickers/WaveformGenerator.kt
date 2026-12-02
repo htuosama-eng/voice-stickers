@@ -224,6 +224,18 @@ object WaveformGenerator {
         return bmp
     }
 
+    /** أيقونة الحزمة: PNG حسب مواصفات واتساب (96×96، أقل من 50KB). */
+    fun savePng(bmp: Bitmap, file: File): Boolean {
+        return try {
+            FileOutputStream(file).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            file.exists() && file.length() > 0 && file.length() < 50_000
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun saveWebp(bmp: Bitmap, file: File, quality: Int = 85): Boolean {
         return try {
             FileOutputStream(file).use { out ->
