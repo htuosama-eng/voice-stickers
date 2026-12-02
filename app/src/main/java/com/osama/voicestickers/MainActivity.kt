@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvVideoTime: TextView
     private lateinit var etVideoName: EditText
     private lateinit var btnSaveVideo: Button
+    private lateinit var btnSaveVideoAnim: Button
+    private lateinit var tvVideoStatus: TextView
 
     private val timerRunnable = object : Runnable {
         override fun run() {
@@ -118,10 +120,14 @@ class MainActivity : AppCompatActivity() {
         tvVideoTime = findViewById(R.id.tvVideoTime)
         etVideoName = findViewById(R.id.etVideoName)
         btnSaveVideo = findViewById(R.id.btnSaveVideo)
+        btnSaveVideoAnim = findViewById(R.id.btnSaveVideoAnim)
+        tvVideoStatus = findViewById(R.id.tvVideoStatus)
         findViewById<Button>(R.id.btnPickVideo).setOnClickListener {
             pickVideoLauncher.launch("video/*")
         }
         btnSaveVideo.setOnClickListener { saveVideoFrameAsSticker() }
+        btnSaveVideoAnim.setOnClickListener { saveVideoAnimAsSticker() }
+        findViewById<Button>(R.id.btnAddAnimToWhatsapp).setOnClickListener { addAnimPackToWhatsapp() }
         sbVideoTime.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) updateVideoTimeLabel(progress)
@@ -299,6 +305,7 @@ class MainActivity : AppCompatActivity() {
         tvVideoTime.visibility = View.VISIBLE
         etVideoName.visibility = View.VISIBLE
         btnSaveVideo.visibility = View.VISIBLE
+        btnSaveVideoAnim.visibility = View.VISIBLE
         updateVideoTimeLabel(0)
         updateVideoPreview(0L)
     }
@@ -351,6 +358,79 @@ class MainActivity : AppCompatActivity() {
         toast(getString(R.string.saved))
     }
 
+    private fun saveVideoAnimAsSticker() {
+        val uri = pendingVideoUri ?: run {
+            toast(getString(R.string.video_failed))
+            return
+        }
+        val name = etVideoName.text.toString().trim()
+        if (name.isEmpty()) {
+            toast(getString(R.string.need_name))
+            return
+        }
+        if (StickerStore.load(this).size >= StickerStore.MAX_STICKERS) {
+            toast(getString(R.string.pack_full))
+            return
+        }
+        // المقطع: 3 ثوانٍ تبدأ من موضع الشريط (أو من النهاية إن قربت)
+        val startMs = if (pendingVideoDurationMs > AnimatedWebP.CLIP_MS) {
+            minOf(sbVideoTime.progress * 1000L, pendingVideoDurationMs - AnimatedWebP.CLIP_MS)
+        } else {
+            0L
+        }
+        btnSaveVideoAnim.isEnabled = false
+        btnSaveVideo.isEnabled = false
+        tvVideoStatus.visibility = View.VISIBLE
+        Thread {
+            val bytes = AnimatedWebP.fromVideo(this, uri, startMs)
+            runOnUiThread {
+                btnSaveVideoAnim.isEnabled = true
+                btnSaveVideo.isEnabled = true
+                tvVideoStatus.visibility = View.GONE
+                if (bytes == null) {
+                    toast(getString(R.string.anim_failed))
+                    return@runOnUiThread
+                }
+                val id = System.currentTimeMillis().toString()
+                val webpName = "sticker_$id.webp"
+                val webpFile = File(StickerStore.stickersDir(this), webpName)
+                if (!AnimatedWebP.saveAnimated(bytes, webpFile)) {
+                    toast(getString(R.string.anim_failed))
+                    return@runOnUiThread
+                }
+                StickerStore.add(
+                    this,
+                    StickerStore.VoiceSticker(
+                        id, name, "", webpName,
+                        AnimatedWebP.CLIP_MS, System.currentTimeMillis(), true
+                    )
+                )
+                etVideoName.text.clear()
+                ensureTrayIcon()
+                refreshList()
+                toast(getString(R.string.saved))
+            }
+        }.start()
+    }
+
+    private fun addAnimPackToWhatsapp() {
+        val count = StickerStore.load(this).count { it.isAnimated }
+        if (count < StickerStore.MIN_STICKERS) {
+            toast(getString(R.string.need_three_anim))
+            return
+        }
+        ensureTrayIcon()
+        val intent = Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply {
+            putExtra("sticker_pack_id", StickerContentProvider.ANIM_PACK_ID)
+            putExtra("sticker_pack_authority", StickerContentProvider.AUTHORITY)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            toast(getString(R.string.no_whatsapp))
+        }
+    }
+
     private fun addPackToWhatsapp() {
         val count = StickerStore.load(this).size
         if (count < StickerStore.MIN_STICKERS) {
@@ -384,9 +464,14 @@ class MainActivity : AppCompatActivity() {
             val btnPlay = row.findViewById<Button>(R.id.btnRowPlay)
             val btnShare = row.findViewById<Button>(R.id.btnRowShare)
             if (entry.audioFile.isEmpty()) {
-                row.findViewById<TextView>(R.id.tvRowDuration).text =
-                    getString(R.string.video_label) + " " +
-                        WaveformGenerator.formatDuration(entry.durationMs)
+                if (entry.isAnimated) {
+                    row.findViewById<TextView>(R.id.tvRowDuration).text =
+                        getString(R.string.anim_label)
+                } else {
+                    row.findViewById<TextView>(R.id.tvRowDuration).text =
+                        getString(R.string.video_label) + " " +
+                            WaveformGenerator.formatDuration(entry.durationMs)
+                }
                 btnPlay.visibility = View.GONE
                 btnShare.visibility = View.GONE
             } else {

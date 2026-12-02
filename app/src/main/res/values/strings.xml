@@ -37,4 +37,10 @@
     <string name="save_video_sticker">💾 حفظ اللقطة كملصق</string>
     <string name="video_label">📹 فيديو • اللقطة</string>
     <string name="video_failed">تعذّر قراءة الفيديو — جرّب فيديو آخر</string>
+    <string name="save_video_anim">🎬 حفظ كمصلق متحرك (3 ثوانٍ)</string>
+    <string name="converting">جارٍ تحويل المقطع المتحرك… قد يستغرق بضع ثوانٍ</string>
+    <string name="anim_failed">تعذّر تحويل المقطع المتحرك — جرّب مقطعاً أقصر أو أوضح</string>
+    <string name="anim_label">🎬 متحرك • 3 ثوانٍ</string>
+    <string name="add_anim_to_whatsapp">💬 أضف حزمة الملصقات المتحركة إلى واتساب</string>
+    <string name="need_three_anim">أضف 3 ملصقات متحركة على الأقل لتتمكن من إضافة الحزمة إلى واتساب</string>
 </resources>

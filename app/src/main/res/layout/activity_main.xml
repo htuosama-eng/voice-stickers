@@ -227,6 +227,29 @@
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnSaveVideoAnim"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="@color/pink"
+                android:text="@string/save_video_anim"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvVideoStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="@string/converting"
+                android:textColor="@color/muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- زر الإضافة إلى واتساب -->
@@ -237,6 +260,17 @@
             android:layout_marginTop="14dp"
             android:backgroundTint="@color/green_whatsapp"
             android:text="@string/add_to_whatsapp"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnAddAnimToWhatsapp"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="@color/green_whatsapp"
+            android:text="@string/add_anim_to_whatsapp"
             android:textColor="#FFFFFF"
             android:textSize="16sp"
             android:textStyle="bold" />

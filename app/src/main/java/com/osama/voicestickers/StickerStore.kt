@@ -16,7 +16,8 @@ object StickerStore {
         val audioFile: String,
         val webpFile: String,
         val durationMs: Long,
-        val createdAt: Long
+        val createdAt: Long,
+        val isAnimated: Boolean = false
     )
 
     fun stickersDir(ctx: Context): File = File(ctx.filesDir, "stickers").apply { mkdirs() }
@@ -37,7 +38,8 @@ object StickerStore {
                         o.optString("audio", ""),
                         o.getString("webp"),
                         o.optLong("dur", 0L),
-                        o.getLong("ts")
+                        o.getLong("ts"),
+                        o.optInt("anim", 0) == 1
                     )
                 )
             }
@@ -57,6 +59,7 @@ object StickerStore {
                     .put("webp", e.webpFile)
                     .put("dur", e.durationMs)
                     .put("ts", e.createdAt)
+                    .put("anim", if (e.isAnimated) 1 else 0)
             )
         }
         File(ctx.filesDir, META_FILE).writeText(arr.toString())

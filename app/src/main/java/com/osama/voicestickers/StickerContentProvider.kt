@@ -10,8 +10,10 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 
 /**
- * مزوّد حزمة الملصقات وفق واجهة WhatsApp Sticker API الرسمية.
- * يقرأ الملصقات من StickerStore ويقدّم صور WebP من مجلد stickers.
+ * مزوّد حزم الملصقات وفق واجهة WhatsApp Sticker API الرسمية.
+ * حزمتان منفصلتان: ملصقات ثابتة (voice_stickers) وملصقات متحركة
+ * (voice_stickers_animated)، وكلتاهما تُقرأ من StickerStore وتقدّم
+ * صور WebP من مجلد stickers.
  */
 class StickerContentProvider : ContentProvider() {
 
@@ -19,6 +21,8 @@ class StickerContentProvider : ContentProvider() {
         const val AUTHORITY = "com.osama.voicestickers.stickerprovider"
         const val PACK_ID = "voice_stickers"
         const val PACK_NAME = "ملصقات صوتية"
+        const val ANIM_PACK_ID = "voice_stickers_animated"
+        const val ANIM_PACK_NAME = "ملصقات صوتية متحركة"
         const val PUBLISHER = "Osama"
         const val TRAY_ICON_FILE = "tray_icon.webp"
 
@@ -48,13 +52,14 @@ class StickerContentProvider : ContentProvider() {
     ): Cursor? {
         val ctx = context ?: return null
         return when (MATCHER.match(uri)) {
-            CODE_METADATA, CODE_METADATA_SINGLE, CODE_STICKER_PACKS -> metadataCursor()
-            CODE_STICKERS -> stickersCursor(ctx)
+            CODE_METADATA, CODE_STICKER_PACKS -> metadataCursor(null)
+            CODE_METADATA_SINGLE -> metadataCursor(uri.lastPathSegment)
+            CODE_STICKERS -> stickersCursor(ctx, uri.lastPathSegment ?: PACK_ID)
             else -> null
         }
     }
 
-    private fun metadataCursor(): Cursor {
+    private fun metadataCursor(packId: String?): Cursor {
         val cursor = MatrixCursor(
             arrayOf(
                 "stickerPackIdentifier",
@@ -70,19 +75,32 @@ class StickerContentProvider : ContentProvider() {
                 "animatedStickerPack"
             )
         )
-        cursor.addRow(
-            arrayOf(
-                PACK_ID, PACK_NAME, PUBLISHER, TRAY_ICON_FILE,
-                "", "", "", "", "1", "0", "0"
+        if (packId == null || packId == PACK_ID) {
+            cursor.addRow(
+                arrayOf(
+                    PACK_ID, PACK_NAME, PUBLISHER, TRAY_ICON_FILE,
+                    "", "", "", "", "1", "0", "0"
+                )
             )
-        )
+        }
+        if (packId == null || packId == ANIM_PACK_ID) {
+            cursor.addRow(
+                arrayOf(
+                    ANIM_PACK_ID, ANIM_PACK_NAME, PUBLISHER, TRAY_ICON_FILE,
+                    "", "", "", "", "1", "0", "1"
+                )
+            )
+        }
         return cursor
     }
 
-    private fun stickersCursor(ctx: android.content.Context): Cursor {
+    private fun stickersCursor(ctx: android.content.Context, packId: String): Cursor {
         val cursor = MatrixCursor(arrayOf("stickerFileName", "emoji"))
+        val wantAnimated = packId == ANIM_PACK_ID
         for (s in StickerStore.load(ctx)) {
-            cursor.addRow(arrayOf(s.webpFile, "🎙️"))
+            if (s.isAnimated == wantAnimated) {
+                cursor.addRow(arrayOf(s.webpFile, if (wantAnimated) "🎬" else "🎙️"))
+            }
         }
         return cursor
     }
